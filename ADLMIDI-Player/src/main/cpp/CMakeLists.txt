@@ -1,5 +1,5 @@
 cmake_minimum_required (VERSION 3.2...4.0)
-project (libADLMIDI VERSION 1.6.2 LANGUAGES C CXX)
+project (libADLMIDI VERSION 1.6.3 LANGUAGES C CXX)
 
 include(GNUInstallDirs)
 include(CheckCCompilerFlag)
@@ -55,6 +55,8 @@ endif()
 if(NOT CMAKE_ARCHIVE_OUTPUT_DIRECTORY)
     set(CMAKE_ARCHIVE_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR})
 endif()
+
+add_definitions(-DBW_POINTER_SIZE=${CMAKE_SIZEOF_VOID_P})
 
 list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_LIST_DIR}/cmake")
 
@@ -283,7 +285,12 @@ if(WIN32)
     option(WITH_WINMMDRV    "Build a WinMM MIDI driver" OFF)
 endif()
 
+if(UNIX)
+    option(WITH_ALSASEQ     "Build an ALSA sequencer" OFF)
+endif()
+
 option(ENABLE_ADDRESS_SANITIZER "Enable the Address Sanitizer GCC feature" OFF)
+option(ENABLE_UNDEFINED_BEHAVIOUR_SANITIZER "Enable the Undefined Behaviour Sanitizer GCC feature" OFF)
 
 if(NOT WIN32
    AND NOT VITA
@@ -355,7 +362,6 @@ function(handle_options targetLib)
             target_sources(${targetLib} PRIVATE
                 ${libADLMIDI_SOURCE_DIR}/src/chips/dosbox_opl2.cpp
                 ${libADLMIDI_SOURCE_DIR}/src/chips/dosbox_opl2.h
-                ${libADLMIDI_SOURCE_DIR}/src/chips/dosbox_opl2.cpp
                 ${libADLMIDI_SOURCE_DIR}/src/chips/dosbox_opl3.h
                 ${libADLMIDI_SOURCE_DIR}/src/chips/dosbox_opl3.cpp
                 ${libADLMIDI_SOURCE_DIR}/src/chips/dosbox/dbopl.h
@@ -544,6 +550,10 @@ function(handle_options targetLib)
         target_compile_options(${targetLib} PUBLIC -fsanitize=address)
         target_link_options(${targetLib} PUBLIC -fsanitize=address)
     endif()
+    if(ENABLE_UNDEFINED_BEHAVIOUR_SANITIZER)
+        target_compile_options(${targetLib} PUBLIC -fsanitize=undefined)
+        target_link_options(${targetLib} PUBLIC -fsanitize=undefined)
+    endif()
 endfunction()
 
 include(src/models/opl_models.cmake)
@@ -725,6 +735,10 @@ if(WIN32 AND WITH_WINMMDRV)
     add_subdirectory(utils/winmm_drv)
 endif()
 
+if(UNIX AND WITH_ALSASEQ)
+    add_subdirectory(utils/adlalsaseq)
+endif()
+
 if(libADLMIDI_STATIC)
     install(TARGETS ADLMIDI_static
             EXPORT libADLMIDIStaticTargets
@@ -785,10 +799,22 @@ if(WITH_UNIT_TESTS)
 endif()
 
 
+if(NOT ${PROJECT_VERSION_PATCH} STREQUAL "")
+    set(CHECK_VERSION_PATCH ${PROJECT_VERSION_PATCH})
+else()
+    set(CHECK_VERSION_PATCH "0")
+endif()
+
+if(NOT ${PROJECT_VERSION_TWEAK} STREQUAL "")
+    set(CHECK_VERSION_TWEAK ${PROJECT_VERSION_TWEAK})
+else()
+    set(CHECK_VERSION_TWEAK "0")
+endif()
+
 # === Version check ====
 set(VERSION_CHECK_SOURCE "
     #include \"adlmidi.h\"
-    #if !(ADLMIDI_VERSION_MAJOR == ${PROJECT_VERSION_MAJOR} && ADLMIDI_VERSION_MINOR == ${PROJECT_VERSION_MINOR} && ADLMIDI_VERSION_PATCHLEVEL == ${PROJECT_VERSION_PATCH})
+    #if !(ADLMIDI_VERSION_MAJOR == ${PROJECT_VERSION_MAJOR} && ADLMIDI_VERSION_MINOR == ${PROJECT_VERSION_MINOR} && ADLMIDI_VERSION_PATCHLEVEL == ${CHECK_VERSION_PATCH} && ADLMIDI_VERSION_TWEAK == ${CHECK_VERSION_TWEAK})
     #error Project and source code version do not match!
     #endif")
 file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/version_check.c" "${VERSION_CHECK_SOURCE}")
@@ -842,4 +868,7 @@ message("WITH_XMI2MID             = ${WITH_XMI2MID}")
 message("EXAMPLE_SDL2_AUDIO       = ${EXAMPLE_SDL2_AUDIO}")
 if(WIN32)
     message("WITH_WINMMDRV            = ${WITH_WINMMDRV}")
+endif()
+if(UNIX)
+    message("WITH_ALSASEQ             = ${WITH_ALSASEQ}")
 endif()

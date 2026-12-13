@@ -32,6 +32,7 @@
 #include <stddef.h> // size_t and friends
 #include <cstdlib>  // std::malloc
 #include <cstring>  // std::strlen, std::memcpy
+#include <stdint.h> // SIZE_MAX
 #ifdef _WIN32
 #define NOMINMAX 1
 #include <windows.h>    // MultiByteToWideChar
@@ -44,12 +45,13 @@
 #       else
 #           define __SIZEOF_POINTER__ 4
 #       endif
+#   elif defined(BW_POINTER_SIZE)
+#       define __SIZEOF_POINTER__ BW_POINTER_SIZE
 #   else
 #       warning UNKNOWN SIZE OF POINTER! The value 4 is set as a workaround
 #       define __SIZEOF_POINTER__ 4
 #   endif
 #endif
-
 
 
 /**
@@ -253,11 +255,23 @@ public:
 
             if(maxSize >= __SIZEOF_POINTER__) /* Larger blocks better to be copied via memcpy */
             {
-                if(m_mp_tell + maxSize >= m_mp_size)
-                    maxSize = m_mp_size - m_mp_tell;
+                if((m_mp_tell > m_mp_size) || (maxSize > m_mp_size - m_mp_tell))
+                {
+                    if(m_mp_tell < m_mp_size)
+                        maxSize = m_mp_size - m_mp_tell;
+                    else
+                    {
+                        maxSize = 0;
+                        m_mp_tell = m_mp_size;
+                    }
+                }
 
-                std::memcpy(buf, reinterpret_cast<const uint8_t *>(m_mp) + m_mp_tell, maxSize);
-                m_mp_tell += maxSize;
+                if(maxSize > 0)
+                {
+                    std::memcpy(buf, reinterpret_cast<const uint8_t *>(m_mp) + m_mp_tell, maxSize);
+                    m_mp_tell += maxSize;
+                }
+
                 pos = maxSize;
             }
             else

@@ -131,10 +131,31 @@ static int xmi2mid_ParseXMI(struct xmi2mid_xmi_ctx *ctx);
 static int xmi2mid_ExtractTracks(struct xmi2mid_xmi_ctx *ctx, int32_t dstTrackNumber);
 static uint32_t xmi2mid_ExtractTracksFromXmi(struct xmi2mid_xmi_ctx *ctx);
 
+/**
+ * @brief Verify is enough data remained to get the data. If not,  assign the end and return true.
+ * @param ctx Converter context
+ * @param len Length of data to read
+ * @return true when end was gone out of scope
+ */
+static inline bool xmi2mid_check_bounds(struct xmi2mid_xmi_ctx *ctx, size_t len)
+{
+    if(ctx->src_ptr > ctx->src_end || len > (size_t)(ctx->src_end - ctx->src_ptr))
+    {
+        ctx->src_ptr = ctx->src_end;
+        return true;
+    }
+
+    return false;
+}
+
 static uint32_t xmi2mid_read1(struct xmi2mid_xmi_ctx *ctx)
 {
     uint8_t b0;
-    assert(ctx->src_ptr + 1 < ctx->src_end);
+    // assert(ctx->src_ptr + 1 < ctx->src_end);
+
+    if(xmi2mid_check_bounds(ctx, 1))
+        return 0;
+
     b0 = *ctx->src_ptr++;
     return (b0);
 }
@@ -142,7 +163,11 @@ static uint32_t xmi2mid_read1(struct xmi2mid_xmi_ctx *ctx)
 static uint32_t xmi2mid_read2(struct xmi2mid_xmi_ctx *ctx)
 {
     uint8_t b0, b1;
-    assert(ctx->src_ptr + 2 < ctx->src_end);
+    // assert(ctx->src_ptr + 2 < ctx->src_end);
+
+    if(xmi2mid_check_bounds(ctx, 2))
+        return 0;
+
     b0 = *ctx->src_ptr++;
     b1 = *ctx->src_ptr++;
     return (b0 + ((uint32_t)b1 << 8));
@@ -151,7 +176,11 @@ static uint32_t xmi2mid_read2(struct xmi2mid_xmi_ctx *ctx)
 static uint32_t xmi2mid_read4(struct xmi2mid_xmi_ctx *ctx)
 {
     uint8_t b0, b1, b2, b3;
-    assert(ctx->src_ptr + 4 < ctx->src_end);
+    // assert(ctx->src_ptr + 4 < ctx->src_end);
+
+    if(xmi2mid_check_bounds(ctx, 4))
+        return 0;
+
     b3 = *ctx->src_ptr++;
     b2 = *ctx->src_ptr++;
     b1 = *ctx->src_ptr++;
@@ -162,7 +191,11 @@ static uint32_t xmi2mid_read4(struct xmi2mid_xmi_ctx *ctx)
 static uint32_t xmi2mid_read4le(struct xmi2mid_xmi_ctx *ctx)
 {
     uint8_t b0, b1, b2, b3;
-    assert(ctx->src_ptr + 4 < ctx->src_end);
+    // assert(ctx->src_ptr + 4 < ctx->src_end);
+
+    if(xmi2mid_check_bounds(ctx, 4))
+        return 0;
+
     b3 = *ctx->src_ptr++;
     b2 = *ctx->src_ptr++;
     b1 = *ctx->src_ptr++;
@@ -172,13 +205,30 @@ static uint32_t xmi2mid_read4le(struct xmi2mid_xmi_ctx *ctx)
 
 static void xmi2mid_copy(struct xmi2mid_xmi_ctx *ctx, char *b, uint32_t len)
 {
-    assert(ctx->src_ptr + len < ctx->src_end);
-    memcpy(b, ctx->src_ptr, len);
-    ctx->src_ptr += len;
+    // assert(ctx->src_ptr + len < ctx->src_end);
+
+    if(ctx->src_ptr > ctx->src_end || len > (uint32_t)(ctx->src_end - ctx->src_ptr))
+    {
+        if(ctx->src_ptr < ctx->src_end)
+            len = ctx->src_end - ctx->src_ptr;
+        else
+        {
+            len = 0;
+            ctx->src_ptr = ctx->src_end;
+        }
+    }
+
+    if(len > 0)
+    {
+        memcpy(b, ctx->src_ptr, len);
+        ctx->src_ptr += len;
+    }
 }
 
+
 #define DST_CHUNK 8192
-static void xmi2mid_resize_dst(struct xmi2mid_xmi_ctx *ctx) {
+static void xmi2mid_resize_dst(struct xmi2mid_xmi_ctx *ctx)
+{
     uint32_t pos = (uint32_t)(ctx->dst_ptr - ctx->dst);
 
     assert(ctx->dyn_out && ctx->dyn_out_cur);
@@ -232,8 +282,22 @@ static void xmi2mid_seekdst(struct xmi2mid_xmi_ctx *ctx, uint32_t pos) {
     ctx->dstrem = ctx->dstsize - pos;
 }
 
-static void xmi2mid_skipsrc(struct xmi2mid_xmi_ctx *ctx, int32_t pos) {
-    ctx->src_ptr += pos;
+static void xmi2mid_skipsrc(struct xmi2mid_xmi_ctx *ctx, int32_t pos)
+{
+    if ((ctx->src_ptr > ctx->src_end) ||
+        (pos >= 0 && pos > ctx->src_end - ctx->src_ptr) ||
+        (pos < 0 && -pos > ctx->src_ptr - ctx->src))
+        ctx->src_ptr = ctx->src_end;
+    else
+        ctx->src_ptr += pos;
+}
+
+static void xmi2mid_skipsrc_u(struct xmi2mid_xmi_ctx *ctx, uint32_t pos)
+{
+    if (ctx->src_ptr > ctx->src_end || pos > ctx->src_end - ctx->src_ptr)
+        ctx->src_ptr = ctx->src_end;
+    else
+        ctx->src_ptr += pos;
 }
 
 static void xmi2mid_skipdst(struct xmi2mid_xmi_ctx *ctx, int32_t pos) {
@@ -1157,12 +1221,12 @@ static uint32_t xmi2mid_ExtractTracksFromXmi(struct xmi2mid_xmi_ctx *ctx) {
             }
 
         rbrn_nodata:
-            xmi2mid_seeksrc(ctx, begin + ((len + 1) & ~1));
+            xmi2mid_skipsrc_u(ctx, begin + ((len + 1) & ~1));
             continue;
         }
 
         if (memcmp(buf, "EVNT", 4)) {
-            xmi2mid_skipsrc(ctx, (len + 1) & ~1);
+            xmi2mid_skipsrc_u(ctx, (len + 1) & ~1);
             continue;
         }
 

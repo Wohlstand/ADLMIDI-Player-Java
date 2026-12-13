@@ -722,6 +722,9 @@ ADLMIDI_EXPORT void adl_setVolumeRangeModel(struct ADL_MIDIPlayer *device, int v
     if(!device)
         return;
 
+    if(volumeModel < 0 || volumeModel >= ADLMIDI_VolumeModel_Count)
+        volumeModel = ADLMIDI_VolumeModel_AUTO;
+
     MidiPlayer *play = GET_MIDI_PLAYER(device);
     assert(play);
     Synth &synth = *play->m_synth;
@@ -1020,7 +1023,7 @@ ADLMIDI_EXPORT int adl_switchSerialHW(struct ADL_MIDIPlayer *device,
     return -1;
 }
 
-int adl_switchDOSHW(int chipType, ADL_UInt16 baseAddress)
+ADLMIDI_EXPORT int adl_switchDOSHW(int chipType, ADL_UInt16 baseAddress)
 {
 #ifdef ENABLE_HW_OPL_DOS
     if(baseAddress > 0)

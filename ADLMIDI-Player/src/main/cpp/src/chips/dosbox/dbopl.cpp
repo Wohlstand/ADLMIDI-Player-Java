@@ -35,6 +35,7 @@
 
 
 #include <math.h>
+#include <stddef.h>
 #include <stdlib.h>
 #include <string.h>
 #include <vector>
@@ -663,7 +664,7 @@ Bits INLINE Operator::GetSample( Bits modulation ) {
 	}
 }
 
-Operator::Operator() {
+void Operator::initOperator() {
 	chanData = 0;
 	freqMul = 0;
 	waveIndex = 0;
@@ -689,7 +690,7 @@ Operator::Operator() {
 	Channel
 */
 
-Channel::Channel() {
+void Channel::initChannel() {
 	old[0] = old[1] = 0;
 	chanData = 0;
 	regB0 = 0;
@@ -699,6 +700,10 @@ Channel::Channel() {
 	feedback = 31;
 	fourMask = 0;
 	synthHandler = &Channel::BlockTemplate< sm2FM >;
+
+	for (size_t i = 0; i < 2; ++i) {
+		op[i].initOperator();
+	}
 }
 
 void Channel::SetChanData( const Chip* chip, Bit32u data ) {
@@ -1045,12 +1050,16 @@ Channel* Channel::BlockTemplate( Chip* chip, Bit32u samples, Bit32s* output ) {
 	Chip
 */
 
-Chip::Chip() {
+void Chip::chipInit() {
 	reg08 = 0;
 	reg04 = 0;
 	regBD = 0;
 	reg104 = 0;
 	opl3Active = 0;
+
+	for (size_t i = 0; i < 18; ++i) {
+		chan[i].initChannel();
+	}
 }
 
 INLINE Bit32u Chip::ForwardNoise() {
@@ -1604,7 +1613,6 @@ void InitTables( void ) {
 		TremoloTable[TREMOLO_TABLE - 1 - i] = val;
 	}
 	//Create a table with offsets of the channels from the start of the chip
-	DBOPL::Chip* chip = 0;
 	for ( Bitu i = 0; i < 32; i++ ) {
 		Bitu index = i & 0xf;
 		if ( index >= 9 ) {
@@ -1618,7 +1626,7 @@ void InitTables( void ) {
 		//Add back the bits for highest ones
 		if ( i >= 16 )
 			index += 9;
-		Bitu blah = reinterpret_cast<Bitu>( &(chip->chan[ index ]) );
+		Bitu blah = offsetof( DBOPL::Chip, chan ) + index * sizeof( DBOPL::Channel );
 		ChanOffsetTable[i] = static_cast<Bit16u>(blah);
 	}
 	//Same for operators
@@ -1632,8 +1640,7 @@ void InitTables( void ) {
 		if ( chNum >= 12 )
 			chNum += 16 - 12;
 		Bitu opNum = ( i % 8 ) / 3;
-		DBOPL::Channel* chan = 0;
-		Bitu blah = reinterpret_cast<Bitu>( &(chan->op[opNum]) );
+		Bitu blah = offsetof( DBOPL::Channel, op ) + opNum * sizeof( DBOPL::Operator );
 		OpOffsetTable[i] = static_cast<Bit16u>(ChanOffsetTable[ chNum ] + blah);
 	}
 #if 0
@@ -1732,6 +1739,11 @@ void Handler::GenerateArrMix(Bit16s *out, Bitu *samples)
 void Handler::Init( Bitu rate ) {
 	InitTables();
 	chip.Setup( static_cast<Bit32u>(rate) );
+}
+
+Handler::Handler()
+{
+	chip.chipInit();
 }
 
 void Handler::WritePan( Bit32u reg, Bit8u val )

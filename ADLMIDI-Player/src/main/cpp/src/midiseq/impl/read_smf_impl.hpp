@@ -28,6 +28,7 @@
 
 #include <cstdlib>
 #include <cstring>
+#include <climits>
 
 #include "../midi_sequencer.hpp"
 #include "common.hpp"
@@ -110,7 +111,7 @@ bool BW_MidiSequencer::smf_buildOneTrack(FileAndMemReader &fr,
     bool ok = false, trackChannelNeeded = false, trackChannelHas = false;
 
     //! Caches note on/off states.
-    bool noteStates[0x7FF]; // [ccc|cnnnnnnn] - c = channel, n = note
+    bool noteStates[0x1000]; // [ccc|cnnnnnnn] - c = channel, n = note
     /* This is required to carefully detect zero-length notes           *
      * and avoid a move of "note-off" event over "note-on" while sort.  *
      * Otherwise, after sort those notes will play infinite sound       */
@@ -276,7 +277,7 @@ BW_MidiSequencer::MidiEvent BW_MidiSequencer::smf_parseEvent(FileAndMemReader &f
     if(byte == MidiEvent::T_SYSEX || byte == MidiEvent::T_SYSEX2) // Parse SysEx
     {
         uint64_t length = readVarLenEx(fr, end, ok);
-        if(!ok || (fr.tell() + length > end))
+        if(!ok || (fr.tell() > end) || (length > end - fr.tell()))
         {
             m_parsingErrorsString.append("parseEvent: Can't read SysEx event - Unexpected end of track data.\n");
             evt.isValid = 0;
@@ -304,7 +305,7 @@ BW_MidiSequencer::MidiEvent BW_MidiSequencer::smf_parseEvent(FileAndMemReader &f
 
         length = readVarLenEx(fr, end, ok);
 
-        if(!ok || (fr.tell() + length > end))
+        if(!ok || (fr.tell() > end) || (length > end - fr.tell()))
         {
             m_parsingErrorsString.append("parseEvent: Can't read Special event - Unexpected end of track data.\n");
             evt.isValid = 0;
