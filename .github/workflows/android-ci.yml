@@ -27,10 +27,9 @@ jobs:
           all_but_latest: true
           access_token: ${{ github.token }}
 
-      - uses: actions/checkout@v4
+      - uses: TheXTech/checkout@v0.1
 
-#      - uses: nelonoel/branch-name@v1.0.1
-      - uses: Wohlstand/branch-name@v1.0.2-wohl
+      - uses: TheXTech/branch-name@v0.1
 
       - name: Pull submodules
         shell: bash
@@ -44,10 +43,10 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -qq lftp
 
-      - name: Set up JDK 17
-        uses: actions/setup-java@v4.2.1
+      - name: Set up JDK 21
+        uses: actions/setup-java@v3.11.0
         with:
-          java-version: 17
+          java-version: 21
           distribution: 'temurin'
 
       - uses: nttld/setup-ndk@v1
@@ -57,6 +56,8 @@ jobs:
 
       - name: Setup Android SDK
         uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools'
 
       - name: Output version code
         run: echo VERSION_CODE=${{ github.run_number }} > ./version.properties
